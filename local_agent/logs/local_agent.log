@@ -114,3 +114,285 @@
 2026-06-20 10:30:37,341 - network_scanner - INFO - Network scan completed. Found 5 active devices.
 2026-06-20 10:35:55,172 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
 2026-06-20 10:35:57,805 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-06-23 16:52:36,692 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-06-23 16:52:39,869 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-06-23 16:52:54,611 - change_detector - INFO - Detected 1 new cameras.
+2026-08-23 07:33:11,094 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:33:14,883 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:33:28,141 - change_detector - INFO - Detected 1 new cameras.
+2026-08-23 07:33:45,383 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:33:48,343 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:34:04,741 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:34:07,828 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:34:24,324 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:34:27,373 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:34:43,816 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:34:46,367 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:35:02,792 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:35:05,461 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:35:21,867 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:35:24,861 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:35:41,273 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:35:43,885 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:36:00,300 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:36:02,865 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:36:19,270 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:36:22,499 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:36:38,886 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:36:41,812 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:36:58,239 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:37:01,335 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:37:17,729 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:37:20,358 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:37:36,759 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:37:39,368 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:37:55,750 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:37:58,371 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:38:14,816 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:38:17,830 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:38:34,275 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:38:36,863 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:38:53,261 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:38:55,947 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:39:12,372 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:39:15,348 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:39:31,757 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:39:34,426 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:39:50,832 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:39:53,391 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:40:09,801 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:40:12,852 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:40:29,306 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:40:32,731 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:40:49,126 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:40:51,870 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:41:08,283 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:41:11,335 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:41:27,749 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:41:30,370 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:41:46,792 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:41:49,369 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:42:05,772 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:42:08,870 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:42:25,255 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:42:27,869 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:42:44,297 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:42:46,869 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:43:03,265 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:43:05,866 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:43:22,296 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:43:24,962 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:43:41,384 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:43:44,313 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:44:00,803 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:44:03,376 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:44:19,878 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:44:22,885 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:44:39,250 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:44:42,398 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:44:59,097 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:45:02,390 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:45:18,781 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:45:21,371 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:45:37,860 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:45:40,421 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:45:56,819 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:45:59,363 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:46:15,818 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:46:18,366 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:46:34,868 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:46:37,353 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:46:54,005 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:46:56,919 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:47:13,406 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:47:16,343 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:47:32,753 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:47:35,818 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:47:52,412 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:47:55,813 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:48:12,402 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:48:15,845 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:48:32,428 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:48:35,387 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-08-23 07:48:51,812 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-08-23 07:48:54,936 - network_scanner - INFO - Network scan completed. Found 5 active devices.
+2026-10-24 06:59:53,484 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 06:59:58,375 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:00:10,052 - change_detector - INFO - Detected 2 new cameras.
+2026-10-24 07:00:26,664 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:00:31,859 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:00:52,921 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:00:57,861 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:01:18,909 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:01:23,867 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:01:44,901 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:01:49,895 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:02:10,961 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:02:15,900 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:02:36,936 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:02:41,862 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:03:02,922 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:03:07,848 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:03:28,905 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:03:33,850 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:03:54,913 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:03:59,851 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:04:20,891 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:04:25,852 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:04:46,914 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:04:51,846 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:05:12,896 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:05:17,868 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:05:38,931 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:05:43,878 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:06:04,939 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:06:09,864 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:06:30,917 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:06:35,873 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:06:56,934 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:07:01,861 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:07:22,923 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:07:27,870 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:07:48,949 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:07:53,880 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:08:14,936 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:08:19,873 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:08:40,918 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:08:45,876 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:09:06,942 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:09:11,883 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:09:32,925 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:09:37,912 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:09:58,962 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:10:03,876 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:10:24,935 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:10:29,861 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:10:50,916 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:10:55,874 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:11:16,933 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:11:21,867 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:11:42,925 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:11:47,887 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:12:08,959 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:12:14,335 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:12:35,385 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:12:40,388 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:13:01,455 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:13:06,879 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:13:27,953 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:13:33,336 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:13:54,406 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:13:59,423 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:14:20,485 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:14:25,382 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:14:46,460 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:14:51,613 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:15:12,669 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:15:17,879 - network_scanner - INFO - Network scan completed. Found 7 active devices.
+2026-10-24 07:15:37,932 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:15:42,872 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:16:03,933 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:16:08,895 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:16:29,980 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:16:34,886 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:16:55,944 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:17:00,874 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:17:21,941 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:17:26,852 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:17:47,921 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:17:52,890 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:18:13,975 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:18:18,870 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:18:39,920 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:18:44,872 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:19:05,934 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:19:10,888 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:19:31,944 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:19:36,874 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:19:57,939 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:20:02,862 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:20:23,933 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:20:28,869 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:20:49,930 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:20:54,872 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:21:15,925 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:21:20,855 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:21:42,019 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:21:46,857 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:22:07,935 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:22:12,879 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:22:33,933 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:22:38,875 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:22:59,943 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:23:04,884 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:23:25,951 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:23:30,893 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:23:51,961 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:23:56,865 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:24:17,933 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:24:22,890 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:24:43,936 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:24:48,873 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:25:09,934 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:25:14,880 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:25:35,951 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:25:40,867 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:26:01,997 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:26:07,357 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:26:28,435 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:26:33,396 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:26:54,453 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:26:59,365 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:27:20,450 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:27:25,388 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:27:46,444 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:27:51,385 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 07:28:12,437 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 07:28:17,373 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 11:50:28,436 - mongo_client - INFO - Successfully connected to MongoDB.
+2026-10-24 11:50:30,207 - mongo_client - INFO - Preloaded 2 registered cameras (8 lookup mappings) from MongoDB into cache.
+2026-10-24 12:03:49,085 - mongo_client - INFO - Successfully connected to MongoDB.
+2026-10-24 12:03:52,230 - mongo_client - INFO - Preloaded 2 registered cameras (8 lookup mappings) from MongoDB into cache.
+2026-10-24 12:06:33,019 - mongo_client - INFO - Successfully connected to MongoDB.
+2026-10-24 12:06:34,549 - mongo_client - INFO - Preloaded 2 registered cameras (8 lookup mappings) from MongoDB into cache.
+2026-10-24 12:07:49,067 - mongo_client - INFO - Successfully connected to MongoDB.
+2026-10-24 12:07:54,644 - mongo_client - INFO - Preloaded 2 registered cameras (8 lookup mappings) from MongoDB into cache.
+2026-10-24 12:09:14,131 - mongo_client - INFO - Successfully connected to MongoDB.
+2026-10-24 12:09:15,707 - mongo_client - INFO - Preloaded 2 registered cameras (8 lookup mappings) from MongoDB into cache.
+2026-10-24 12:09:49,843 - mongo_client - INFO - Successfully connected to MongoDB.
+2026-10-24 12:09:59,239 - mongo_client - INFO - Preloaded 2 registered cameras (8 lookup mappings) from MongoDB into cache.
+2026-10-24 12:11:13,526 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 12:11:18,943 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 12:26:56,643 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 12:27:01,896 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 12:27:20,614 - change_detector - INFO - Detected 2 new cameras.
+2026-10-24 12:27:38,022 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 12:27:43,335 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 12:28:04,422 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 12:28:09,383 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 12:28:19,921 - mongo_client - INFO - Successfully connected to MongoDB.
+2026-10-24 12:28:20,764 - mongo_client - INFO - Preloaded 2 registered cameras (8 lookup mappings) from MongoDB into cache.
+2026-10-24 12:28:30,427 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 12:28:35,381 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 12:28:56,420 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 12:29:01,386 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 12:29:22,447 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 12:29:27,417 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 12:29:48,482 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 12:29:53,851 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 12:30:14,917 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 12:30:19,860 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 12:30:40,928 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 12:30:45,879 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 12:31:06,958 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 12:31:11,865 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 12:31:32,938 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 12:31:37,899 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 12:31:58,959 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 12:32:03,875 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 12:32:24,938 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 12:32:29,904 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 12:32:50,958 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 12:32:56,334 - network_scanner - INFO - Network scan completed. Found 8 active devices.
+2026-10-24 12:33:17,406 - network_scanner - INFO - Starting network scan on subnet: 192.168.1.0/24
+2026-10-24 12:33:22,401 - network_scanner - INFO - Network scan completed. Found 8 active devices.

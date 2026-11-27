@@ -19,10 +19,43 @@ def get_local_ip() -> str:
         return "127.0.0.1"
 
 def get_mac_address() -> str:
-    """Returns the MAC address of the local machine formatted with colons."""
+    """Returns the MAC address of the local machine, preferring physical Ethernet/LAN."""
+    try:
+        from local_agent.config.settings import settings
+        if getattr(settings, "LOCAL_SERVER_MAC", None):
+            return settings.LOCAL_SERVER_MAC.lower()
+    except Exception:
+        pass
+
+    try:
+        # First priority: Look for physical Ethernet interface
+        for iface_name, addrs in psutil.net_if_addrs().items():
+            name_lower = iface_name.lower()
+            if "*" in iface_name:
+                continue
+            if any(term in name_lower for term in ["ethernet", "eth", "lan", "enp", "eno"]):
+                if not any(term in name_lower for term in ["virtual", "vethernet", "pseudo", "loopback", "tun", "tap", "wi-fi", "wlan", "bluetooth"]):
+                    for addr in addrs:
+                        if addr.family == psutil.AF_LINK and addr.address:
+                            clean_mac = addr.address.replace("-", ":").lower()
+                            if len(clean_mac.split(":")) == 6 and not clean_mac.startswith("02:"):
+                                return clean_mac
+
+        # Second priority: Any non-virtual, non-wireless link
+        for iface_name, addrs in psutil.net_if_addrs().items():
+            name_lower = iface_name.lower()
+            if "*" in iface_name:
+                continue
+            if not any(term in name_lower for term in ["virtual", "vethernet", "loopback", "pseudo", "tun", "tap", "bluetooth", "wi-fi", "wireless", "wlan"]):
+                for addr in addrs:
+                    if addr.family == psutil.AF_LINK and addr.address:
+                        clean_mac = addr.address.replace("-", ":").lower()
+                        if len(clean_mac.split(":")) == 6 and not clean_mac.startswith("02:"):
+                            return clean_mac
+    except Exception:
+        pass
     mac = uuid.getnode()
-    return ':'.join(['{:02x}'.format((mac >> elements) & 0xff) 
-                     for elements in range(40, -1, -8)])
+    return ":".join(["{:02x}".format((mac >> elements) & 0xff) for elements in range(40, -1, -8)])
 
 def get_os_info() -> str:
     """Returns basic OS information."""
@@ -37,29 +70,32 @@ def get_local_subnet() -> str:
         stats = psutil.net_if_stats()
         
         # First priority: Look for active Ethernet interfaces with a valid IPv4
+        candidates = []
         for iface_name, addrs in psutil.net_if_addrs().items():
             if iface_name in stats and not stats[iface_name].isup:
                 continue
                 
             name_lower = iface_name.lower()
-            # Explicitly ignore Wi-Fi/Wireless interfaces as per user request
-            if "wi-fi" in name_lower or "wireless" in name_lower or "wlan" in name_lower or "loopback" in name_lower:
+            # Explicitly ignore Wi-Fi/Wireless and virtual interfaces
+            if any(term in name_lower for term in ["wi-fi", "wireless", "wlan", "loopback", "virtual", "vethernet", "bluetooth"]):
                 continue
                 
             for addr in addrs:
-                if addr.family == socket.AF_INET and not addr.address.startswith("127."):
+                if addr.family == socket.AF_INET and not addr.address.startswith("127.") and not addr.address.startswith("169.254."):
                     netmask = addr.netmask
                     if netmask:
                         network = ipaddress.IPv4Network(f"{addr.address}/{netmask}", strict=False)
-                        return str(network)
+                        candidates.append((iface_name, str(network)))
+
+        # If we found any candidate Ethernet interfaces, pick the best one (prefer 192.168.x.x)
+        if candidates:
+            for iface, net in candidates:
+                if net.startswith("192.168."):
+                    return net
+            return candidates[0][1]
     except Exception as e:
         logger.error(f"Error finding Ethernet interface: {e}")
         pass
-        
-    # Fallback to the default routing IP if no Ethernet interface is found
-    local_ip = get_local_ip()
-    if local_ip != "127.0.0.1":
-        return str(ipaddress.IPv4Network(f"{local_ip}/24", strict=False))
         
     return "192.168.1.0/24"
 

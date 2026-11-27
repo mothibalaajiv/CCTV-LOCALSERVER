@@ -4,6 +4,11 @@ import datetime
 from typing import List
 import sys
 import os
+import atexit
+import signal
+import ctypes
+import platform
+import subprocess
 
 # Ensure the parent directory is in the Python path so 'local_agent' can be resolved
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -15,16 +20,19 @@ from local_agent.discovery.network_scanner import NetworkScanner
 from local_agent.discovery.change_detector import CameraChangeDetector
 from local_agent.metadata.local_server_info import LocalServerMetadataService
 from local_agent.metadata.camera_metadata import CameraMetadataAggregator
+from local_agent.metadata.local_server_info import LocalServerInfo
 from local_agent.rtsp.rtsp_validator import RTSPValidator
 from local_agent.rtsp.stream_verifier import StreamVerifier
 from local_agent.rtsp.stream_pusher import StreamPusherService
-
+from local_agent.rtsp.local_recorder import LocalRecorderService
+from local_agent.db.mongo_client import MongoService
 from local_agent.cloud.api_client import CloudAPIClient
 from local_agent.cloud.communication import CloudCommunicationService
 
 from local_agent.heartbeat.heartbeat_service import HeartbeatService
 from local_agent.monitoring.health_checker import HealthChecker
 from local_agent.monitoring.transmission_verifier import TransmissionVerifier
+from local_agent.monitoring.diagnostics_service import DiagnosticsService
 from local_agent.recovery.cloud_recovery import CloudRecoveryService
 from local_agent.models.data_models import CloudMetadataPayload
 
@@ -40,22 +48,105 @@ class LocalServerAgent:
         self.network_scanner = NetworkScanner(settings.LOCAL_SUBNET)
         self.change_detector = CameraChangeDetector()
         self.camera_aggregator = CameraMetadataAggregator()
-        self.rtsp_validator = RTSPValidator()
-        self.stream_verifier = StreamVerifier(self.api_client)
         self.stream_pusher = StreamPusherService()
+        self.local_recorder = LocalRecorderService()
+        self.rtsp_validator = RTSPValidator()
+        self.mongo_service = MongoService()
+        self.stream_verifier = StreamVerifier(self.api_client)
         
         self.heartbeat_service = HeartbeatService(self.api_client, self.local_server_info.mac_address)
         self.health_checker = HealthChecker(self.api_client)
         self.transmission_verifier = TransmissionVerifier(self.api_client)
         self.recovery_service = CloudRecoveryService(self.api_client)
+        self.diagnostics_service = DiagnosticsService(self.api_client, self.local_server_info)
         
         # Thread control
         self.running = False
         self.current_cameras = []
+        self._stopped = False
+        self._kill_zombie_ffmpeg()
+        self._register_exit_handlers()
+
+    def _kill_zombie_ffmpeg(self):
+        try:
+            if platform.system().lower() == "windows":
+                subprocess.run(["taskkill", "/f", "/im", "ffmpeg.exe"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+        except Exception:
+            pass
         
+    def _register_exit_handlers(self):
+        atexit.register(self.stop)
+        
+        def _sig_handler(signum, frame):
+            logger.info(f"Received exit signal ({signum}), stopping agent...")
+            self.stop()
+            sys.exit(0)
+            
+        try:
+            signal.signal(signal.SIGINT, _sig_handler)
+            signal.signal(signal.SIGTERM, _sig_handler)
+            if hasattr(signal, "SIGBREAK"):
+                signal.signal(signal.SIGBREAK, _sig_handler)
+        except Exception:
+            pass
+            
+        if platform.system().lower() == "windows":
+            try:
+                @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_uint)
+                def _console_ctrl_handler(event):
+                    # 0: CTRL_C_EVENT, 1: CTRL_BREAK_EVENT, 2: CTRL_CLOSE_EVENT, 5: CTRL_LOGOFF_EVENT, 6: CTRL_SHUTDOWN_EVENT
+                    logger.info(f"Windows console exit event ({event}) detected, stopping agent...")
+                    self.stop()
+                    return True
+                self._console_ctrl_handler = _console_ctrl_handler
+                ctypes.windll.kernel32.SetConsoleCtrlHandler(self._console_ctrl_handler, True)
+            except Exception as e:
+                logger.warning(f"Could not register Windows Console Ctrl Handler: {e}")
+
+    def stop(self):
+        """Stops all active recordings, stream pushing, and background threads cleanly."""
+        if self._stopped:
+            return
+        self._stopped = True
+        logger.info("Stopping Local Server Agent and terminating all stream & recording processes...")
+        self.running = False
+        
+        try:
+            self.stream_pusher.stop_all()
+        except Exception as e:
+            logger.error(f"Error stopping stream pushers: {e}")
+            
+        try:
+            self.local_recorder.stop_all()
+        except Exception as e:
+            logger.error(f"Error stopping local recorders: {e}")
+            
+        try:
+            if platform.system().lower() == "windows":
+                subprocess.run(["taskkill", "/f", "/t", "/im", "ffmpeg.exe"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+        except Exception:
+            pass
+            
+        try:
+            self.mongo_service.set_all_streams_offline()
+        except Exception:
+            pass
+            
+        try:
+            self.heartbeat_service.send_heartbeat(0, agent_status="offline")
+        except Exception:
+            pass
+        logger.info("Local Server Agent stopped cleanly.")
+
     def start(self):
         """Starts background threads for the agent."""
         logger.info("Starting Local Server Agent...")
+        self._register_exit_handlers()
+        try:
+            if platform.system().lower() == "windows":
+                subprocess.run(["taskkill", "/f", "/t", "/im", "ffmpeg.exe"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+        except Exception:
+            pass
         self.running = True
         
         # Start Discovery thread
@@ -73,9 +164,10 @@ class LocalServerAgent:
         try:
             while self.running:
                 time.sleep(1)
-        except KeyboardInterrupt:
-            logger.info("Stopping Local Server Agent...")
-            self.running = False
+        except (KeyboardInterrupt, SystemExit):
+            logger.info("KeyboardInterrupt/SystemExit detected, stopping Local Server Agent...")
+        finally:
+            self.stop()
             
     def _discovery_loop(self):
         while self.running:
@@ -87,6 +179,31 @@ class LocalServerAgent:
                 new_camera_list = []
                 import socket
                 for ip in active_ips:
+                    # If this camera is already cached and validated, reuse it directly to avoid overloading camera with RTSP probes
+                    if ip in self.camera_aggregator.cached_cameras:
+                        cached_cam = self.camera_aggregator.cached_cameras[ip]
+                        if cached_cam.rtsp_url and cached_cam.validation_status:
+                            if not cached_cam.registered_mac:
+                                db_info = self.mongo_service.get_camera_db_info(cached_cam.mac_address, cached_cam.ip_address)
+                                if db_info:
+                                    reg_mac = db_info.get("registered_mac")
+                                    if reg_mac and cached_cam.mac_address.lower() != reg_mac.lower():
+                                        cached_cam.observed_mac = cached_cam.mac_address
+                                        cached_cam.mac_address = reg_mac
+                                    cached_cam.registered_mac = reg_mac
+                                    cached_cam.camera_code = db_info.get("camera_code")
+                                    cached_cam.location_name = db_info.get("location_name")
+                            new_camera_list.append(cached_cam)
+                            continue
+
+                    try:
+                        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                            s.settimeout(1.0)
+                            if s.connect_ex((ip, 554)) != 0:
+                                continue
+                    except Exception:
+                        continue
+                        
                     cam_info = self.camera_aggregator.create_camera_info(ip)
                     
                     # Check if it's actually a camera by strictly validating its RTSP URL or ONVIF
@@ -99,10 +216,29 @@ class LocalServerAgent:
                             
                     if not is_valid_camera and cam_info.onvif_info:
                         # Sometimes RTSP validation fails but ONVIF succeeded. We still count it as a camera.
+                        cam_info.validation_status = True
                         is_valid_camera = True
 
                     if is_valid_camera:
+                        # Associate discovered device with permanent registered camera in DB
+                        db_info = self.mongo_service.get_camera_db_info(cam_info.mac_address, cam_info.ip_address)
+                        if db_info:
+                            registered_mac = db_info.get("registered_mac")
+                            if registered_mac and cam_info.mac_address.lower() != registered_mac.lower():
+                                logger.info(
+                                    f"Associating discovered device MAC {cam_info.mac_address} with existing registered camera "
+                                    f"(Code: {db_info['camera_code']}, Reg MAC: {registered_mac}, Location: {db_info['location_name']}) "
+                                    f"matched via {db_info.get('matched_via', 'fallback')}."
+                                )
+                                cam_info.observed_mac = cam_info.mac_address
+                                cam_info.mac_address = registered_mac
+                            cam_info.registered_mac = registered_mac
+                            cam_info.camera_code = db_info.get("camera_code")
+                            cam_info.location_name = db_info.get("location_name")
+                        self.camera_aggregator.cached_cameras[ip] = cam_info
                         new_camera_list.append(cam_info)
+                    elif ip not in self.camera_aggregator.cached_cameras:
+                        self.camera_aggregator.cached_cameras.pop(ip, None)
                     
                 # 3. Detect Changes
                 new_cams, removed_cams, changed_cams = self.change_detector.detect_changes(new_camera_list)
@@ -124,24 +260,56 @@ class LocalServerAgent:
                     # Manage stream pushing
                     if new_cams:
                         self.stream_pusher.start_pushing(new_cams)
+                        for cam in new_cams:
+                            self.mongo_service.update_camera_stream_status(cam.mac_address, "online", cam.ip_address)
                     if removed_cams:
-                        self.stream_pusher.stop_pushing(removed_cams)
+                        if settings.CLOUD_SSH_HOST:
+                            self.stream_pusher.stop_pushing(removed_cams)
+                        self.local_recorder.stop_recording(removed_cams)
+                        for cam in removed_cams:
+                            self.mongo_service.update_camera_stream_status(cam.mac_address, "offline", cam.ip_address)
                         
-                # Check health of ffmpeg processes
+                # Check health of ffmpeg processes (cloud streaming)
                 dead_streams = self.stream_pusher.check_health()
                 if dead_streams:
-                    logger.info(f"Attempting to restart {len(dead_streams)} dead streams...")
-                    restart_cams = [c for c in self.current_cameras if c.mac_address.replace(":", "").lower() in dead_streams]
+                    logger.info(f"Attempting to restart {len(dead_streams)} dead cloud streams...")
+                    for d_mac in dead_streams:
+                        self.mongo_service.update_camera_stream_status(d_mac, "offline")
+                    all_known = {c.mac_address.replace(":", "").lower(): c for c in (list(self.current_cameras) + list(self.camera_aggregator.cached_cameras.values())) if c.mac_address}
+                    restart_cams = [all_known[mac] for mac in dead_streams if mac in all_known]
                     if restart_cams:
                         self.stream_pusher.start_pushing(restart_cams)
+                        for cam in restart_cams:
+                            self.mongo_service.update_camera_stream_status(cam.mac_address, "online", cam.ip_address)
+                        
+                # Check health of ffmpeg processes (local recording)
+                dead_recordings = self.local_recorder.check_health()
+                if dead_recordings:
+                    logger.info(f"Attempting to restart {len(dead_recordings)} dead local recordings...")
+                    all_known = {c.mac_address.replace(":", "").lower(): c for c in (list(self.current_cameras) + list(self.camera_aggregator.cached_cameras.values())) if c.mac_address}
+                    restart_cams = [all_known[mac] for mac in dead_recordings if mac in all_known]
+                    for cam in restart_cams:
+                        db_info = self.mongo_service.get_camera_db_info(cam.mac_address, cam.ip_address)
+                        if db_info:
+                            self.local_recorder.start_recording(cam, db_info)
                     
                 if new_cams or removed_cams or changed_cams:
                     for cam in new_cams:
                         self.cloud_service.notify_camera_change("added", cam.model_dump())
+                        
+                        # Check MongoDB for location and start local recording
+                        db_info = self.mongo_service.get_camera_db_info(cam.mac_address, cam.ip_address)
+                        if db_info:
+                            logger.info(f"Camera {cam.mac_address} found in DB (Code: {db_info['camera_code']}, Location: {db_info['location_name']}). Starting local recording.")
+                            self.local_recorder.start_recording(cam, db_info)
+                        else:
+                            logger.info(f"Camera {cam.mac_address} not found in DB. Skipping local recording.")
+
                     for cam in removed_cams:
                         self.cloud_service.notify_camera_change("removed", cam.model_dump())
+                        
                     for cam in changed_cams:
-                        self.cloud_service.notify_camera_change("changed", cam.model_dump())
+                        self.cloud_service.notify_camera_change("updated", cam.model_dump())
                         
             except Exception as e:
                 logger.error(f"Error in discovery loop: {e}")
@@ -152,6 +320,15 @@ class LocalServerAgent:
         while self.running:
             try:
                 self.heartbeat_service.send_heartbeat(len(self.current_cameras))
+                # Also ensure local_servers collection has active timestamp for Server 200001
+                if self.mongo_service and self.mongo_service.db is not None:
+                    try:
+                        self.mongo_service.db.get_collection("local_servers").update_many(
+                            {"mac_address": self.local_server_info.mac_address},
+                            {"$set": {"is_active": True, "updated_at": datetime.datetime.utcnow()}}
+                        )
+                    except Exception:
+                        pass
             except Exception as e:
                 logger.error(f"Error in heartbeat loop: {e}")
             time.sleep(settings.HEARTBEAT_INTERVAL)
@@ -180,11 +357,28 @@ class LocalServerAgent:
                         self.transmission_verifier.verify_metadata_received(cam.mac_address)
                         self.transmission_verifier.verify_stream_publishing(cam.mac_address)
                         
+                # Collect and transmit troubleshooting & diagnostic report
+                self.diagnostics_service.collect_and_send(
+                    self.current_cameras,
+                    self.stream_pusher,
+                    self.local_recorder,
+                    self.mongo_service
+                )
+                        
             except Exception as e:
                 logger.error(f"Error in health loop: {e}")
                 
             time.sleep(settings.HEALTH_CHECK_INTERVAL)
 
+from local_agent.utils.single_instance import SingleInstance
+
 if __name__ == "__main__":
-    agent = LocalServerAgent()
-    agent.start()
+    single_inst = SingleInstance("Global\\CCTV_Local_Agent_Singleton_Mutex")
+    if not single_inst.acquire():
+        logger.warning("Another instance of CCTV Local Server Agent is already running. Exiting.")
+        sys.exit(0)
+    try:
+        agent = LocalServerAgent()
+        agent.start()
+    finally:
+        single_inst.release()

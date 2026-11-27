@@ -1,0 +1,29 @@
+# Environment variables
+.env
+*.env
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+venv/
+env/
+
+# Build artifacts
+dist/
+build/
+*.spec
+*.zip
+*.exe
+
+# Logs & Recordings
+logs/
+*.log
+recordings/
+*.mp4
+
+# Editor / IDE
+.vscode/
+.idea/

@@ -69,11 +69,11 @@ def deploy():
     ]
     stdin, stdout, stderr = ssh.exec_command(" && ".join(commands))
     
-    # Stream the output
+    # Stream the output safely on Windows
     for line in iter(stdout.readline, ""):
-        print(line, end="")
+        print(line.encode("ascii", errors="replace").decode(), end="")
     for line in iter(stderr.readline, ""):
-        print(line, end="")
+        print(line.encode("ascii", errors="replace").decode(), end="")
 
     print("\nDeployment completed successfully!")
     print(f"You can now check the API health at: http://{CLOUD_SSH_HOST}:8000/api/health")

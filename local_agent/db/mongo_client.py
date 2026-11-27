@@ -1,0 +1,409 @@
+import re
+import datetime
+from typing import Optional, List, Dict, Any
+import certifi
+from pymongo import MongoClient
+from local_agent.config.settings import settings
+from local_agent.logging.logger import setup_logger
+
+logger = setup_logger("mongo_client")
+
+def normalize_mac(mac: str) -> Optional[str]:
+    """
+    Normalizes a MAC address:
+    - Converts hexadecimal characters to lowercase.
+    - Strips whitespace, hyphens, colons, tabs, and dots.
+    - Validates that the address contains exactly six hexadecimal octets (12 hex digits).
+    - Returns canonical representation: 'aa:bb:cc:dd:ee:ff'
+    Returns None if the MAC address is invalid.
+    """
+    if not mac or not isinstance(mac, str):
+        return None
+    cleaned = re.sub(r'[^a-fA-F0-9]', '', mac).lower()
+    if len(cleaned) != 12:
+        return None
+    return ":".join(cleaned[i:i+2] for i in range(0, 12, 2))
+
+def get_mac_suffix(mac: str, octet_count: int = 3) -> Optional[str]:
+    """
+    Extracts the last N hexadecimal octets of a MAC address (default last 3 octets).
+    Returns canonical format, e.g. 'f6:d3:86'.
+    """
+    norm = normalize_mac(mac)
+    if not norm:
+        return None
+    octets = norm.split(":")
+    if len(octets) != 6 or octet_count > 6 or octet_count <= 0:
+        return None
+    return ":".join(octets[-octet_count:])
+
+class MongoService:
+    def __init__(self):
+        self.client = None
+        self.db = None
+        self.collection = None
+        self.pending_collection = None
+        self._cache: Dict[str, Dict[str, Any]] = {}  # clean_mac -> dict
+        self._registered_cameras: List[Dict[str, Any]] = []
+
+        if settings.MONGO_URI:
+            try:
+                self.client = MongoClient(
+                    settings.MONGO_URI,
+                    tlsCAFile=certifi.where(),
+                    serverSelectionTimeoutMS=10000,
+                    connectTimeoutMS=10000
+                )
+                self.db = self.client.get_database("vms_db")
+                self.collection = self.db.get_collection("cameras")
+                self.pending_collection = self.db.get_collection("pending_discoveries")
+                logger.info("Successfully connected to MongoDB.")
+                self._preload_cache()
+            except Exception as e:
+                logger.error(f"Failed to connect to MongoDB: {e}")
+        else:
+            logger.warning("MONGO_URI not set. Local recording based on MongoDB locations will be disabled.")
+
+    def _preload_cache(self):
+        """Pre-loads camera registration data into memory for offline resiliency."""
+        if self.collection is None:
+            return
+        try:
+            self._registered_cameras = []
+            for cam in self.collection.find({}):
+                raw_mac = cam.get("mac_address", "")
+                norm_mac = normalize_mac(raw_mac)
+                if not norm_mac:
+                    continue
+
+                raw_aliases = cam.get("mac_aliases", [])
+                norm_aliases = [normalize_mac(a) for a in raw_aliases if normalize_mac(a)]
+
+                info = {
+                    "_id": str(cam.get("_id", "")),
+                    "camera_code": str(cam.get("camera_code", "")),
+                    "location_name": cam.get("location_name", "unknown"),
+                    "registered_mac": norm_mac,
+                    "mac_aliases": norm_aliases
+                }
+                self._registered_cameras.append(info)
+                
+                # Cache under canonical registered MAC
+                self._cache[norm_mac] = info
+                # Also cache under clean stripped hex (e.g. 8e86ddf6d386)
+                self._cache[norm_mac.replace(":", "")] = info
+                
+                # Cache under all registered aliases
+                for alias in norm_aliases:
+                    self._cache[alias] = info
+                    self._cache[alias.replace(":", "")] = info
+
+            logger.info(
+                f"Preloaded {len(self._registered_cameras)} registered cameras "
+                f"({len(self._cache)} lookup mappings) from MongoDB into cache."
+            )
+        except Exception as e:
+            logger.warning(f"Could not preload MongoDB cache: {e}")
+
+    def _record_pending_discovery(
+        self,
+        discovered_mac: str,
+        suffix: Optional[str] = None,
+        ip_address: Optional[str] = None,
+        status: str = "pending",
+        candidate_codes: Optional[List[str]] = None,
+        reason: str = ""
+    ):
+        """
+        Records an unresolved or ambiguous discovered camera into the pending_discoveries collection
+        instead of creating a duplicate permanent camera record.
+        """
+        if self.db is None:
+            return
+        try:
+            now_iso = datetime.datetime.utcnow().isoformat() + "Z"
+            update_data: Dict[str, Any] = {
+                "discovered_mac": discovered_mac,
+                "suffix": suffix,
+                "ip_address": ip_address,
+                "status": status,
+                "reason": reason,
+                "last_seen": now_iso
+            }
+            if candidate_codes is not None:
+                update_data["candidate_camera_codes"] = candidate_codes
+
+            self.pending_collection.update_one(
+                {"discovered_mac": discovered_mac},
+                {
+                    "$set": update_data,
+                    "$setOnInsert": {"first_seen": now_iso}
+                },
+                upsert=True
+            )
+            logger.info(f"Recorded discovery for {discovered_mac} in pending_discoveries (status: {status}).")
+        except Exception as e:
+            logger.error(f"Error recording pending discovery for {discovered_mac}: {e}")
+
+    def get_camera_location(self, mac_address: str) -> Optional[str]:
+        """Query the database to get the location_name for a given MAC address."""
+        info = self.get_camera_db_info(mac_address)
+        return info.get("location_name") if info else None
+
+    def get_camera_db_info(self, mac_address: str, ip_address: Optional[str] = None) -> Optional[dict]:
+        """
+        Performs camera lookup using:
+        1. Exact MAC address match (or alias match).
+        2. MAC suffix matching fallback (last 3 hexadecimal octets).
+           - If exactly 1 registered camera matches: candidate matched, associate verified MAC as alias,
+             preserve permanent camera ID, camera code, location name, and cloud references.
+           - If multiple cameras match: marked ambiguous, recorded in pending_discoveries, returns None.
+           - If 0 cameras match: recorded in pending_discoveries, returns None.
+        """
+        norm_mac = normalize_mac(mac_address)
+        if not norm_mac:
+            logger.warning(f"Invalid MAC address format provided: {mac_address}")
+            return None
+
+        clean_hex = norm_mac.replace(":", "")
+
+        # -------------------------------------------------------------
+        # STEP 1: Search for an exact MAC address match (or known alias)
+        # -------------------------------------------------------------
+        # Check in-memory cache first
+        if norm_mac in self._cache:
+            cached_info = dict(self._cache[norm_mac])
+            cached_info["matched_via"] = "exact" if cached_info.get("registered_mac") == norm_mac else "alias"
+            return cached_info
+        if clean_hex in self._cache:
+            cached_info = dict(self._cache[clean_hex])
+            cached_info["matched_via"] = "exact" if cached_info.get("registered_mac") == norm_mac else "alias"
+            return cached_info
+
+        # Check MongoDB collection for exact match or alias
+        if self.collection is not None:
+            try:
+                camera = self.collection.find_one({
+                    "$or": [
+                        {"mac_address": norm_mac},
+                        {"mac_aliases": norm_mac},
+                        {"mac_address": {"$regex": f"^\\s*{re.escape(norm_mac)}\\s*$", "$options": "i"}}
+                    ]
+                })
+                if camera:
+                    reg_mac = normalize_mac(camera.get("mac_address", "")) or norm_mac
+                    info = {
+                        "_id": str(camera.get("_id", "")),
+                        "camera_code": str(camera.get("camera_code", "")),
+                        "location_name": camera.get("location_name", "unknown"),
+                        "registered_mac": reg_mac,
+                        "matched_via": "exact" if reg_mac == norm_mac else "alias"
+                    }
+                    self._cache[norm_mac] = info
+                    self._cache[clean_hex] = info
+                    self._cache[reg_mac] = info
+                    self._cache[reg_mac.replace(":", "")] = info
+
+                    if ip_address:
+                        try:
+                            self.collection.update_one(
+                                {"_id": camera["_id"]},
+                                {"$set": {"current_ip": ip_address, "updated_at": datetime.datetime.utcnow()}}
+                            )
+                        except Exception:
+                            pass
+                    return info
+            except Exception as e:
+                logger.error(f"Error querying MongoDB for exact match on MAC {norm_mac}: {e}")
+
+        # -------------------------------------------------------------
+        # STEP 2: Suffix fallback matching (last 3 hexadecimal octets)
+        # -------------------------------------------------------------
+        discovered_suffix = get_mac_suffix(norm_mac, octet_count=3)
+        if not discovered_suffix:
+            return None
+
+        # Search registered cameras in MongoDB
+        candidate_records = []
+        if self.collection is not None:
+            try:
+                for cam in self.collection.find({}):
+                    cam_reg_mac = normalize_mac(cam.get("mac_address", ""))
+                    if cam_reg_mac and get_mac_suffix(cam_reg_mac, octet_count=3) == discovered_suffix:
+                        candidate_records.append(cam)
+            except Exception as e:
+                logger.error(f"Error querying candidates by suffix from MongoDB: {e}")
+
+        # Fallback to in-memory registered list if MongoDB query was empty/errored
+        if not candidate_records and self._registered_cameras:
+            for cam in self._registered_cameras:
+                cam_reg_mac = cam.get("registered_mac", "")
+                if cam_reg_mac and get_mac_suffix(cam_reg_mac, octet_count=3) == discovered_suffix:
+                    candidate_records.append(cam)
+
+        match_count = len(candidate_records)
+
+        # -------------------------------------------------------------
+        # STEP 3: Exactly ONE registered camera matches suffix -> Candidate matched
+        # -------------------------------------------------------------
+        if match_count == 1:
+            candidate = candidate_records[0]
+            reg_mac = normalize_mac(candidate.get("mac_address") or candidate.get("registered_mac", ""))
+            cam_code = str(candidate.get("camera_code", ""))
+            location_name = candidate.get("location_name", "unknown")
+            cam_id_str = str(candidate.get("_id", ""))
+
+            logger.info(
+                f"MAC suffix match found! Discovered MAC {norm_mac} matched registered camera {reg_mac} "
+                f"(Code: {cam_code}, Location: {location_name}) via suffix '{discovered_suffix}'."
+            )
+
+            # Preserve permanent camera ID and associate newly verified MAC address as an alias
+            info = {
+                "_id": cam_id_str,
+                "camera_code": cam_code,
+                "location_name": location_name,
+                "registered_mac": reg_mac,
+                "matched_via": "suffix_fallback"
+            }
+
+            # Update in-memory cache immediately
+            self._cache[norm_mac] = info
+            self._cache[clean_hex] = info
+            if reg_mac:
+                self._cache[reg_mac] = info
+                self._cache[reg_mac.replace(":", "")] = info
+
+            # Persist association and audit record in MongoDB
+            if self.collection is not None and "_id" in candidate:
+                try:
+                    audit_entry = {
+                        "mac": norm_mac,
+                        "registered_mac": reg_mac,
+                        "matched_via": "suffix_fallback",
+                        "suffix": discovered_suffix,
+                        "observed_ip": ip_address,
+                        "timestamp": datetime.datetime.utcnow().isoformat() + "Z"
+                    }
+                    update_doc: Dict[str, Any] = {
+                        "$addToSet": {"mac_aliases": norm_mac},
+                        "$push": {"mac_history": audit_entry},
+                        "$set": {
+                            "updated_at": datetime.datetime.utcnow()
+                        }
+                    }
+                    if ip_address:
+                        update_doc["$set"]["current_ip"] = ip_address
+
+                    self.collection.update_one({"_id": candidate["_id"]}, update_doc)
+                    logger.info(f"Associated MAC alias {norm_mac} and recorded audit history for camera {cam_code}.")
+                except Exception as e:
+                    logger.error(f"Failed to persist MAC alias and audit trail in MongoDB for {cam_code}: {e}")
+
+            return info
+
+        # -------------------------------------------------------------
+        # STEP 4: Multiple cameras share the same suffix -> Ambiguous
+        # -------------------------------------------------------------
+        if match_count > 1:
+            candidate_codes = [str(c.get("camera_code", "")) for c in candidate_records]
+            logger.warning(
+                f"Ambiguous MAC suffix match for {norm_mac} (suffix: '{discovered_suffix}'). "
+                f"Matches {match_count} registered cameras: {candidate_codes}. Refusing to select arbitrarily."
+            )
+            self._record_pending_discovery(
+                discovered_mac=norm_mac,
+                suffix=discovered_suffix,
+                ip_address=ip_address,
+                status="ambiguous",
+                candidate_codes=candidate_codes,
+                reason=f"Multiple registered cameras matched suffix {discovered_suffix}: {candidate_codes}"
+            )
+            return None
+
+        # -------------------------------------------------------------
+        # STEP 5: Zero registered cameras match -> Unresolved
+        # -------------------------------------------------------------
+        logger.info(
+            f"Camera {norm_mac} (suffix: '{discovered_suffix}') not found in DB. "
+            "Creating a pending discovery instead of a duplicate camera record."
+        )
+        self._record_pending_discovery(
+            discovered_mac=norm_mac,
+            suffix=discovered_suffix,
+            ip_address=ip_address,
+            status="pending",
+            candidate_codes=[],
+            reason="No registered camera matched full MAC address or suffix"
+        )
+        return None
+
+    def update_camera_stream_status(self, mac_or_code: str, stream_status: str, ip_address: Optional[str] = None):
+        """
+        Updates camera stream_status in MongoDB cameras collection and updates streams collection.
+        Status: 'online' or 'offline'
+        """
+        if self.db is None or self.collection is None:
+            return
+        try:
+            norm_mac = normalize_mac(mac_or_code)
+            # Find the camera document
+            query = {}
+            if norm_mac:
+                query = {"$or": [{"mac_address": norm_mac}, {"mac_aliases": norm_mac}]}
+            else:
+                query = {"camera_code": str(mac_or_code)}
+
+            camera_doc = self.collection.find_one(query)
+            if not camera_doc:
+                return
+
+            cam_code = str(camera_doc.get("camera_code", ""))
+            reg_mac = camera_doc.get("mac_address", "")
+            now = datetime.datetime.utcnow()
+
+            # 1. Update cameras collection
+            cam_update: Dict[str, Any] = {
+                "stream_status": stream_status,
+                "updated_at": now
+            }
+            if ip_address:
+                cam_update["current_ip"] = ip_address
+            self.collection.update_one({"_id": camera_doc["_id"]}, {"$set": cam_update})
+
+            # 2. Update streams collection
+            streams_col = self.db.get_collection("streams")
+            stream_state = "active" if stream_status == "online" else "inactive"
+            stream_update: Dict[str, Any] = {
+                "status": stream_state,
+                "last_seen": now,
+                "updated_at": now
+            }
+            if ip_address:
+                stream_update["camera_ip"] = ip_address
+            if reg_mac:
+                stream_update["camera_mac"] = reg_mac
+            streams_col.update_many({"camera_code": cam_code}, {"$set": stream_update})
+
+            # 3. Update local_servers collection to keep server active
+            server_mac = getattr(settings, "LOCAL_SERVER_MAC", "bc:0f:f3:d9:6b:6b")
+            servers_col = self.db.get_collection("local_servers")
+            servers_col.update_many({"mac_address": server_mac}, {"$set": {"is_active": True, "updated_at": now}})
+
+            logger.info(f"Updated stream_status to '{stream_status}' for camera {cam_code} in MongoDB.")
+        except Exception as e:
+            logger.error(f"Failed to update camera stream status in MongoDB for {mac_or_code}: {e}")
+
+    def set_all_streams_offline(self):
+        """Sets all camera stream_status to offline when the agent shuts down cleanly."""
+        if self.db is None or self.collection is None:
+            return
+        try:
+            now = datetime.datetime.utcnow()
+            self.collection.update_many({}, {"$set": {"stream_status": "offline", "updated_at": now}})
+            streams_col = self.db.get_collection("streams")
+            streams_col.update_many({}, {"$set": {"status": "inactive", "updated_at": now}})
+            logger.info("Set all cameras and streams status to offline in MongoDB.")
+        except Exception as e:
+            logger.error(f"Failed to set streams offline in MongoDB: {e}")
+

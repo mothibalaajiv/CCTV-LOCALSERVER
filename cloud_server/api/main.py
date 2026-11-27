@@ -8,7 +8,8 @@ app = FastAPI(title="CCTV Cloud API")
 # In a real app, use SQLAlchemy to persist to the SQLite DB mounted in docker-compose.
 database = {
     "metadata": {},
-    "heartbeats": {}
+    "heartbeats": {},
+    "diagnostics": {}
 }
 
 @app.get("/api/health")
@@ -115,3 +116,22 @@ def recover_service(service: str):
         return {"status": "success", "action": f"Triggered restart for {target}"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/diagnostics")
+def receive_diagnostics(payload: Dict[str, Any]):
+    mac = payload.get("local_server_mac")
+    if not mac:
+        raise HTTPException(status_code=400, detail="Missing MAC")
+    database["diagnostics"][mac] = payload
+    return {"status": "success", "received": True}
+
+@app.get("/api/diagnostics")
+def get_all_diagnostics():
+    return {"status": "success", "data": list(database["diagnostics"].values())}
+
+@app.get("/api/diagnostics/{server_mac}")
+def get_server_diagnostics(server_mac: str):
+    data = database["diagnostics"].get(server_mac)
+    if not data:
+        raise HTTPException(status_code=404, detail="Diagnostics not found for server")
+    return {"status": "success", "data": data}

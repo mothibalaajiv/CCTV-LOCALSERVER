@@ -6,3 +6,4 @@ onvif-zeep==0.2.12
 urllib3==2.2.1
 psutil==5.9.8
 paramiko==3.4.0
+pymongo>=4.6.0

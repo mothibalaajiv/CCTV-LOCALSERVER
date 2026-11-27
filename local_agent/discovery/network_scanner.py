@@ -12,13 +12,14 @@ def ping_ip(ip: str) -> bool:
     """Pings an IP address and returns True if it responds."""
     system = platform.system().lower()
     if system == "windows":
-        command = ["ping", "-n", "1", "-w", "500", ip]
+        command = ["ping", "-n", "1", "-w", "1000", ip]
     else:
         command = ["ping", "-c", "1", "-W", "1", ip]
     
     try:
-        # Hide output
-        result = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # Hide output and prevent console windows from popping up on Windows
+        flags = subprocess.CREATE_NO_WINDOW if system == "windows" and hasattr(subprocess, "CREATE_NO_WINDOW") else 0
+        result = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=flags)
         return result.returncode == 0
     except Exception as e:
         logger.debug(f"Error pinging {ip}: {e}")

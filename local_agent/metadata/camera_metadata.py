@@ -7,6 +7,7 @@ from local_agent.models.data_models import CameraInfo
 from local_agent.discovery.onvif_discovery import ONVIFDiscoveryService
 from local_agent.config.settings import settings
 from local_agent.logging.logger import setup_logger
+from local_agent.utils.binary_utils import get_ffmpeg_path
 
 logger = setup_logger("camera_metadata")
 
@@ -14,8 +15,9 @@ def get_mac_from_arp(ip: str) -> str:
     """Attempts to resolve MAC address for a given IP using ARP table."""
     try:
         system = platform.system().lower()
+        flags = subprocess.CREATE_NO_WINDOW if system == "windows" and hasattr(subprocess, "CREATE_NO_WINDOW") else 0
         if system == "windows":
-            res = subprocess.run(["arp", "-a", ip], capture_output=True, text=True)
+            res = subprocess.run(["arp", "-a", ip], capture_output=True, text=True, creationflags=flags)
             match = re.search(r"([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})", res.stdout)
             if match:
                 return match.group(0).replace('-', ':').lower()
@@ -31,10 +33,57 @@ def get_mac_from_arp(ip: str) -> str:
 class CameraMetadataAggregator:
     def __init__(self):
         self.onvif_service = ONVIFDiscoveryService()
+        self.cached_cameras: Dict[str, CameraInfo] = {}
+
+    def _find_working_rtsp_url(self, ip: str, username: str, password: str) -> Optional[str]:
+        """Tests common RTSP stream endpoints against the camera if ONVIF discovery fails."""
+        candidate_paths = [
+            "/video/live?channel=1&subtype=0&unicast=true&proto=Onvif", # CPPLUS / Dahua ONVIF
+            "/cam/realmonitor?channel=1&subtype=0", # Dahua / Amcrest / Lorex
+            "/Streaming/Channels/101", # Hikvision main
+            "/stream1", # TP-Link / Tapo / Vigi / Uniview
+            "/live/ch0", # Reolink / Uniview
+            "/live/ch00_0", # Xiaomi / Reolink
+            "/h264Preview_01_main", # Swann
+            "/live.sdp", # Axis / Bosch
+            "/1", # Generic RTSP
+            "/0"
+        ]
+        ffmpeg_exe = get_ffmpeg_path()
+        system = platform.system().lower()
+        flags = subprocess.CREATE_NO_WINDOW if system == "windows" and hasattr(subprocess, "CREATE_NO_WINDOW") else 0
+        
+        for path in candidate_paths:
+            test_url = f"rtsp://{username}:{password}@{ip}:554{path}" if username and password else f"rtsp://{ip}:554{path}"
+            cmd = [
+                ffmpeg_exe,
+                "-rtsp_transport", "tcp",
+                "-i", test_url,
+                "-t", "0.5",
+                "-f", "null",
+                "-"
+            ]
+            try:
+                res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=4, creationflags=flags)
+                err = res.stderr.decode(errors="ignore")
+                if "404" not in err and "Not Found" not in err and "401" not in err and "403" not in err and "method DESCRIBE failed" not in err:
+                    logger.info(f"Discovered valid RTSP stream URL for {ip}: {test_url}")
+                    return test_url
+            except Exception as e:
+                continue
+        return None
 
     def create_camera_info(self, ip: str, known_mac: str = "") -> CameraInfo:
         """Aggregates all metadata for a specific camera IP."""
         timestamp = datetime.datetime.utcnow().isoformat() + "Z"
+        
+        # If we already discovered and cached a valid RTSP stream for this IP, reuse it!
+        if ip in self.cached_cameras and self.cached_cameras[ip].rtsp_url:
+            cached_cam = self.cached_cameras[ip]
+            cached_cam.discovery_timestamp = timestamp
+            if not cached_cam.mac_address and known_mac:
+                cached_cam.mac_address = known_mac
+            return cached_cam
         
         mac = known_mac if known_mac else get_mac_from_arp(ip)
         
@@ -50,14 +99,17 @@ class CameraMetadataAggregator:
             if f"{username}:{password}@" not in rtsp_url:
                 rtsp_url = rtsp_url.replace("rtsp://", f"rtsp://{username}:{password}@")
                 
-        # Fallback if ONVIF completely fails but we have credentials
+        # Fallback: if ONVIF failed or returned None, test candidate RTSP URLs dynamically
         if not rtsp_url and username and password:
-            rtsp_url = f"rtsp://{username}:{password}@{ip}:554/cam/realmonitor?channel=1&subtype=0"
+            logger.info(f"ONVIF URI retrieval failed for {ip}, searching candidate RTSP paths...")
+            rtsp_url = self._find_working_rtsp_url(ip, username, password)
+            if not rtsp_url:
+                rtsp_url = f"rtsp://{username}:{password}@{ip}:554/cam/realmonitor?channel=1&subtype=0"
         
         vendor = onvif_info.get("vendor") if onvif_info else None
         model = onvif_info.get("model") if onvif_info else None
         
-        return CameraInfo(
+        cam_info = CameraInfo(
             ip_address=ip,
             mac_address=mac,
             vendor=vendor,
@@ -68,3 +120,6 @@ class CameraMetadataAggregator:
             validation_status=False,
             discovery_timestamp=timestamp
         )
+        if rtsp_url:
+            self.cached_cameras[ip] = cam_info
+        return cam_info
