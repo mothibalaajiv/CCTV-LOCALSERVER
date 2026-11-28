@@ -2,6 +2,8 @@ import subprocess
 import threading
 import platform
 import time
+import os
+import sys
 from typing import Dict, List
 from local_agent.models.data_models import CameraInfo
 from local_agent.config.settings import settings
@@ -59,7 +61,12 @@ class StreamPusherService:
                 logger.info(f"Starting stream push for {cam.mac_address} to {cloud_url}")
                 try:
                     # Open a log file for this specific stream to capture ffmpeg warnings/errors
-                    log_file = open(f"ffmpeg_{mac_clean}.log", "w")
+                    if getattr(sys, 'frozen', False):
+                        base_dir = os.path.dirname(sys.executable)
+                    else:
+                        base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+                    log_path = os.path.join(base_dir, f"ffmpeg_{mac_clean}.log")
+                    log_file = open(log_path, "w")
                     flags = subprocess.CREATE_NO_WINDOW if platform.system().lower() == "windows" and hasattr(subprocess, "CREATE_NO_WINDOW") else 0
                     process = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=log_file, creationflags=flags)
                     self.active_processes[mac_clean] = process

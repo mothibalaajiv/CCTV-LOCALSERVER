@@ -257,11 +257,7 @@ class LocalServerAgent:
                     )
                     self.cloud_service.send_metadata(payload)
                     
-                    # Manage stream pushing
-                    if new_cams:
-                        self.stream_pusher.start_pushing(new_cams)
-                        for cam in new_cams:
-                            self.mongo_service.update_camera_stream_status(cam.mac_address, "online", cam.ip_address)
+                    # Manage stream pushing (On-demand mode: do not push on discovery)
                     if removed_cams:
                         if settings.CLOUD_SSH_HOST:
                             self.stream_pusher.stop_pushing(removed_cams)
@@ -269,15 +265,16 @@ class LocalServerAgent:
                         for cam in removed_cams:
                             self.mongo_service.update_camera_stream_status(cam.mac_address, "offline", cam.ip_address)
                         
-                # Check health of ffmpeg processes (cloud streaming)
+                # Check health of ffmpeg processes (cloud streaming: restart only if still actively requested)
                 dead_streams = self.stream_pusher.check_health()
                 if dead_streams:
-                    logger.info(f"Attempting to restart {len(dead_streams)} dead cloud streams...")
+                    active_clean = [m.replace(":", "").lower().strip() for m in self.heartbeat_service.last_active_streams]
                     for d_mac in dead_streams:
                         self.mongo_service.update_camera_stream_status(d_mac, "offline")
                     all_known = {c.mac_address.replace(":", "").lower(): c for c in (list(self.current_cameras) + list(self.camera_aggregator.cached_cameras.values())) if c.mac_address}
-                    restart_cams = [all_known[mac] for mac in dead_streams if mac in all_known]
+                    restart_cams = [all_known[mac] for mac in dead_streams if mac in all_known and mac in active_clean]
                     if restart_cams:
+                        logger.info(f"Restarting {len(restart_cams)} requested cloud streams...")
                         self.stream_pusher.start_pushing(restart_cams)
                         for cam in restart_cams:
                             self.mongo_service.update_camera_stream_status(cam.mac_address, "online", cam.ip_address)
@@ -319,7 +316,27 @@ class LocalServerAgent:
     def _heartbeat_loop(self):
         while self.running:
             try:
-                self.heartbeat_service.send_heartbeat(len(self.current_cameras))
+                active_streams = self.heartbeat_service.send_heartbeat(len(self.current_cameras))
+                active_clean = [m.replace(":", "").lower().strip() for m in (active_streams or [])]
+
+                # Manage on-demand RTSP streaming to cloud
+                for cam in self.current_cameras:
+                    if not cam.mac_address:
+                        continue
+                    cam_clean = cam.mac_address.replace(":", "").lower().strip()
+                    if cam_clean in active_clean:
+                        # Stream requested by website viewer: start if not already running
+                        if cam_clean not in self.stream_pusher.active_processes or self.stream_pusher.active_processes[cam_clean].poll() is not None:
+                            logger.info(f"On-demand viewer active for camera {cam.mac_address} ({cam.camera_code or 'cam'}). Starting cloud stream push...")
+                            self.stream_pusher.start_pushing([cam])
+                            self.mongo_service.update_camera_stream_status(cam.mac_address, "online", cam.ip_address)
+                    else:
+                        # No active viewer on website: terminate cloud push to conserve bandwidth & resources
+                        if cam_clean in self.stream_pusher.active_processes and self.stream_pusher.active_processes[cam_clean].poll() is None:
+                            logger.info(f"No active viewers for camera {cam.mac_address} ({cam.camera_code or 'cam'}). Stopping on-demand cloud stream push...")
+                            self.stream_pusher.stop_pushing([cam])
+                            self.mongo_service.update_camera_stream_status(cam.mac_address, "offline", cam.ip_address)
+
                 # Also ensure local_servers collection has active timestamp for Server 200001
                 if self.mongo_service and self.mongo_service.db is not None:
                     try:

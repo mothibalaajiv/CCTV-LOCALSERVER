@@ -1,6 +1,7 @@
 from fastapi import FastAPI, HTTPException, Request
-from typing import Dict, Any
+from typing import Dict, Any, List
 import subprocess
+import time
 
 app = FastAPI(title="CCTV Cloud API")
 
@@ -9,8 +10,27 @@ app = FastAPI(title="CCTV Cloud API")
 database = {
     "metadata": {},
     "heartbeats": {},
-    "diagnostics": {}
+    "diagnostics": {},
+    "active_viewers": {}  # clean_mac -> expiry_timestamp
 }
+
+@app.post("/api/streams/active-viewers")
+def register_active_viewer(payload: Dict[str, Any]):
+    cam_mac = payload.get("camera_mac")
+    duration = int(payload.get("duration", 30))
+    if not cam_mac:
+        raise HTTPException(status_code=400, detail="Missing camera_mac")
+    clean_mac = cam_mac.replace(":", "").lower().strip()
+    database["active_viewers"][clean_mac] = time.time() + duration
+    now = time.time()
+    active_list = [mac for mac, exp in database["active_viewers"].items() if exp > now]
+    return {"status": "success", "active_streams": active_list}
+
+@app.get("/api/streams/active-viewers")
+def get_active_viewers():
+    now = time.time()
+    active_list = [mac for mac, exp in database["active_viewers"].items() if exp > now]
+    return {"status": "success", "active_streams": active_list}
 
 @app.get("/api/health")
 def health_check():
@@ -47,7 +67,16 @@ def receive_heartbeat(payload: Dict[str, Any]):
     if not mac:
         raise HTTPException(status_code=400, detail="Missing MAC")
     database["heartbeats"][mac] = payload
-    return {"status": "success"}
+    
+    # Prune expired viewers and return active stream list to the local agent
+    now = time.time()
+    database["active_viewers"] = {m: exp for m, exp in database["active_viewers"].items() if exp > now}
+    active_list = list(database["active_viewers"].keys())
+    
+    return {
+        "status": "success",
+        "active_streams": active_list
+    }
 
 @app.post("/api/metadata/change")
 def camera_change(payload: Dict[str, Any]):

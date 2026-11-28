@@ -18,11 +18,11 @@ def get_env_file_path() -> str:
     return os.path.join(base_dir, ".env")
 
 class Settings(BaseSettings):
-    CLOUD_API_URL: str = "http://104.251.214.117:8000/api"
+    CLOUD_API_URL: str = "http://104.251.214.177:8000/api"
     CLOUD_API_KEY: Optional[str] = None
     HEALTH_CHECK_INTERVAL: int = 60
     DISCOVERY_INTERVAL: int = 300
-    HEARTBEAT_INTERVAL: int = 30
+    HEARTBEAT_INTERVAL: int = 5
     RETRY_COUNT: int = 3
     TIMEOUT_SECONDS: int = 10
     LOG_LEVEL: str = "INFO"
