@@ -32,7 +32,7 @@ class TextHandler(logging.Handler):
 class AgentGUI:
     def __init__(self, root):
         self.root = root
-        self.root.title("CCTV Local Agent")
+        self.root.title("AdaCurve Local Agent")
         self.root.geometry("600x450")
         self.root.configure(padx=10, pady=10)
         
