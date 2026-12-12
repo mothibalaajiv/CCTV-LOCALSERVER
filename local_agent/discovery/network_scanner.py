@@ -3,7 +3,7 @@ import platform
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import List, Optional
-from local_agent.utils.network_utils import get_ips_in_subnet, get_local_subnet
+from local_agent.utils.network_utils import get_ips_in_subnet, get_local_subnet, get_edge_hub_info
 from local_agent.logging.logger import setup_logger
 
 logger = setup_logger("network_scanner")
@@ -32,10 +32,14 @@ class NetworkScanner:
 
     def scan(self) -> List[str]:
         """Scans the subnet and returns a list of active IPs."""
+        hub_subnet = get_edge_hub_info().get("subnet", "")
         target_subnet = self.subnet
         if not target_subnet or target_subnet.lower() == "auto":
-            target_subnet = get_local_subnet()
+            target_subnet = hub_subnet or get_local_subnet()
             logger.debug(f"Dynamically resolved subnet: {target_subnet}")
+        elif hub_subnet and hub_subnet != target_subnet:
+            logger.info(f"Connected Edge Hub subnet ({hub_subnet}) differs from configured ({target_subnet}); using {hub_subnet}.")
+            target_subnet = hub_subnet
             
         if not target_subnet:
             logger.warning("No subnet configured and failed to dynamically resolve. Skipping ping sweep.")

@@ -138,7 +138,8 @@ class LocalServerAgent:
             pass
             
         try:
-            self.heartbeat_service.send_heartbeat(0, agent_status="offline")
+            if self._authorized and self.local_server_info.mac_address:
+                self.heartbeat_service.send_heartbeat(0, agent_status="offline")
         except Exception:
             pass
         logger.info("Local Server Agent stopped cleanly.")
@@ -192,6 +193,12 @@ class LocalServerAgent:
             logger.error(f"Error halting local recorders: {e}")
         self.current_cameras = []
         try:
+            self.camera_aggregator.cached_cameras.clear()
+            self.change_detector.known_cameras.clear()
+            self.change_detector.missed_counts.clear()
+        except Exception:
+            pass
+        try:
             if self.mongo_service and getattr(self.mongo_service, "_last_authorized_site_id", None):
                 self.mongo_service.set_all_streams_offline()
                 self.mongo_service._last_authorized_site_id = None
@@ -206,8 +213,35 @@ class LocalServerAgent:
                 return self._authorized
 
             self._last_auth_check = now
-            auth = self.mongo_service.get_server_auth_status(self.local_server_info.mac_address)
+
+            # Dynamically detect the currently connected Edge Hub (gateway router) MAC & IP
+            latest_info = LocalServerMetadataService.get_server_info()
+            prev_mac = self.local_server_info.mac_address
+            self.local_server_info.mac_address = latest_info.mac_address
+            self.local_server_info.ip_address = latest_info.ip_address
+            self.local_server_info.timestamp = latest_info.timestamp
+            self.heartbeat_service.mac_address = latest_info.mac_address
+
             was_authorized = self._authorized
+            if prev_mac and latest_info.mac_address != prev_mac:
+                logger.warning(f"Connected Edge Hub changed: {prev_mac} -> {latest_info.mac_address or 'none'}")
+                self._logged_block_once = False
+                if was_authorized:
+                    self._authorized = False
+                    self._halt_all_operations("Connected Edge Hub changed")
+                    was_authorized = False
+
+            if not latest_info.mac_address:
+                self._authorized = False
+                reason = "No Edge Hub router detected on local network"
+                self._auth_info = {"authorized": False, "reason": reason}
+                if was_authorized or force or not getattr(self, "_logged_block_once", False):
+                    logger.warning(f"Edge Hub blocked: {reason}")
+                    self._logged_block_once = True
+                self._halt_all_operations(reason)
+                return False
+
+            auth = self.mongo_service.get_server_auth_status(latest_info.mac_address)
             self._auth_info = auth
 
             if auth.get("authorized"):
@@ -215,19 +249,19 @@ class LocalServerAgent:
                 self._logged_block_once = False
                 if not was_authorized:
                     logger.info(
-                        f"Edge Hub authorized: Server #{auth.get('server_id')} -> Site #{auth.get('site_id')} ({auth.get('site_name')})"
+                        f"Edge Hub authorized ({latest_info.mac_address}): Server #{auth.get('server_id')} -> Site #{auth.get('site_id')} ({auth.get('site_name')})"
                     )
                     self.mongo_service._preload_cache()
                 self._notify_status(
                     True,
-                    f"Running (Site #{auth.get('site_id')} - {auth.get('site_name') or 'Active'})",
+                    f"Running (Site #{auth.get('site_id')} - {auth.get('site_name') or 'Active'} | Hub {latest_info.mac_address})",
                 )
                 return True
 
             self._authorized = False
             reason = auth.get("reason", "Unauthorized Edge Hub")
             if was_authorized or force or not getattr(self, "_logged_block_once", False):
-                logger.warning(f"Edge Hub blocked ({self.local_server_info.mac_address}): {reason}")
+                logger.warning(f"Edge Hub blocked ({latest_info.mac_address}): {reason}")
                 self._logged_block_once = True
             self._halt_all_operations(reason)
             return False
@@ -355,6 +389,9 @@ class LocalServerAgent:
                     for cam in restart_cams:
                         db_info = self.mongo_service.get_camera_db_info(cam.mac_address, cam.ip_address)
                         if db_info:
+                            site_id = self._auth_info.get("site_id")
+                            if site_id:
+                                self.mongo_service.bind_camera_to_site(db_info["camera_code"], site_id)
                             self.local_recorder.start_recording(cam, db_info)
                     
                 if new_cams or removed_cams or changed_cams:
