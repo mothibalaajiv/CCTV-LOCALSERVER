@@ -385,25 +385,147 @@ class MongoService:
                 stream_update["camera_mac"] = reg_mac
             streams_col.update_many({"camera_code": cam_code}, {"$set": stream_update})
 
-            # 3. Update local_servers collection to keep server active
-            server_mac = getattr(settings, "LOCAL_SERVER_MAC", "bc:0f:f3:d9:6b:6b")
+            # 3. Touch local_servers timestamp only if the server is already active (never force is_active=True)
             servers_col = self.db.get_collection("local_servers")
-            servers_col.update_many({"mac_address": server_mac}, {"$set": {"is_active": True, "updated_at": now}})
+            from local_agent.utils.network_utils import get_mac_address
+            target_mac = normalize_mac(getattr(settings, "LOCAL_SERVER_MAC", None) or get_mac_address())
+            if target_mac:
+                for srv in servers_col.find({"is_active": True}):
+                    if normalize_mac(srv.get("mac_address", "")) == target_mac:
+                        servers_col.update_one({"_id": srv["_id"]}, {"$set": {"updated_at": now}})
 
             logger.info(f"Updated stream_status to '{stream_status}' for camera {cam_code} in MongoDB.")
         except Exception as e:
             logger.error(f"Failed to update camera stream status in MongoDB for {mac_or_code}: {e}")
 
-    def set_all_streams_offline(self):
-        """Sets all camera stream_status to offline when the agent shuts down cleanly."""
+    def get_server_auth_status(self, server_mac: str) -> Dict[str, Any]:
+        """Checks whether the local server MAC is registered, active, and mapped to an active site.
+        Fails closed (authorized=False) if DB is unavailable or any check fails."""
+        result = {
+            "authorized": False,
+            "reason": "Database connection unavailable",
+            "server_id": None,
+            "site_id": None,
+            "site_name": None,
+        }
+        if self.db is None:
+            return result
+
+        norm_mac = normalize_mac(server_mac or "")
+        if not norm_mac:
+            result["reason"] = "Invalid or empty Edge Hub MAC address"
+            return result
+
+        try:
+            servers_col = self.db.get_collection("local_servers")
+            matched_srv = None
+            for srv in servers_col.find({}):
+                if normalize_mac(srv.get("mac_address", "")) == norm_mac:
+                    matched_srv = srv
+                    break
+
+            if not matched_srv:
+                result["reason"] = f"Edge Hub MAC {norm_mac} is not registered in local_servers"
+                return result
+
+            server_id = str(matched_srv.get("server_id", "")).strip()
+            result["server_id"] = server_id
+
+            if matched_srv.get("is_active") is not True:
+                result["reason"] = f"Edge Hub #{server_id} ({norm_mac}) is deactivated"
+                return result
+
+            sites_col = self.db.get_collection("sites")
+            matched_site = None
+            for site in sites_col.find({}):
+                if str(site.get("local_server_id", "")).strip() == server_id:
+                    matched_site = site
+                    if site.get("status", "active") == "active":
+                        break
+
+            if not matched_site:
+                result["reason"] = f"Edge Hub #{server_id} ({norm_mac}) is not assigned to any site"
+                return result
+
+            if matched_site.get("status", "active") != "active":
+                result["reason"] = f"Assigned site #{matched_site.get('site_id')} is not active"
+                return result
+
+            site_id_str = str(matched_site.get("site_id", "")).strip()
+            self._last_authorized_site_id = site_id_str
+            return {
+                "authorized": True,
+                "reason": "Authorized",
+                "server_id": server_id,
+                "site_id": site_id_str,
+                "site_name": matched_site.get("name", ""),
+            }
+        except Exception as e:
+            logger.error(f"Failed to check server authorization in MongoDB: {e}")
+            result["reason"] = f"Authorization lookup error: {e}"
+            return result
+
+    def bind_camera_to_site(self, camera_code: str, site_id: str):
+        """Binds a camera's current_site to site_id if missing or migrated from another site."""
+        if self.db is None or self.collection is None or not camera_code or not site_id:
+            return
+        try:
+            target_site = str(site_id).strip()
+            cam = self.collection.find_one({"camera_code": str(camera_code)})
+            if not cam:
+                return
+            old_site = cam.get("current_site")
+            old_site_str = str(old_site).strip() if old_site is not None else ""
+            if old_site_str == target_site:
+                return
+
+            now = datetime.datetime.utcnow()
+            self.collection.update_one(
+                {"_id": cam["_id"]},
+                {"$set": {"current_site": target_site, "updated_at": now}},
+            )
+            if old_site_str:
+                self.db.get_collection("camera_migrations").insert_one({
+                    "camera_code": str(camera_code),
+                    "from_site": old_site_str,
+                    "to_site": target_site,
+                    "migrated_at": now,
+                    "reason": "Auto-detected on Edge Hub",
+                })
+                logger.info(f"Logged camera {camera_code} migration from Site #{old_site_str} to Site #{target_site}.")
+            else:
+                logger.info(f"Bound camera {camera_code} to Site #{target_site}.")
+        except Exception as e:
+            logger.error(f"Failed to bind camera {camera_code} to site {site_id}: {e}")
+
+    def set_all_streams_offline(self, site_id: Optional[str] = None, camera_codes: Optional[List[str]] = None):
+        """Sets camera stream_status to offline for this site's cameras when the agent shuts down cleanly."""
         if self.db is None or self.collection is None:
             return
         try:
             now = datetime.datetime.utcnow()
-            self.collection.update_many({}, {"$set": {"stream_status": "offline", "updated_at": now}})
+            effective_site_id = site_id or getattr(self, "_last_authorized_site_id", None)
+            target_codes: List[str] = list(camera_codes or [])
+            if effective_site_id:
+                site_cams = list(self.collection.find({"current_site": str(effective_site_id)}, {"camera_code": 1}))
+                for c in site_cams:
+                    code = str(c.get("camera_code", "")).strip()
+                    if code and code not in target_codes:
+                        target_codes.append(code)
+
+            if not target_codes:
+                return
+
+            self.collection.update_many(
+                {"camera_code": {"$in": target_codes}},
+                {"$set": {"stream_status": "offline", "updated_at": now}},
+            )
             streams_col = self.db.get_collection("streams")
-            streams_col.update_many({}, {"$set": {"status": "inactive", "updated_at": now}})
-            logger.info("Set all cameras and streams status to offline in MongoDB.")
+            streams_col.update_many(
+                {"camera_code": {"$in": target_codes}},
+                {"$set": {"status": "inactive", "updated_at": now}},
+            )
+            logger.info(f"Set {len(target_codes)} camera(s) and streams offline in MongoDB.")
         except Exception as e:
             logger.error(f"Failed to set streams offline in MongoDB: {e}")
 

@@ -19,11 +19,16 @@ def get_local_ip() -> str:
         return "127.0.0.1"
 
 def get_mac_address() -> str:
-    """Returns the MAC address of the local machine, preferring physical Ethernet/LAN."""
+    """Returns the configured LOCAL_SERVER_MAC (if set in .env) or the local machine's physical NIC MAC."""
     try:
+        import re
         from local_agent.config.settings import settings
-        if getattr(settings, "LOCAL_SERVER_MAC", None):
-            return settings.LOCAL_SERVER_MAC.lower()
+        configured = (getattr(settings, "LOCAL_SERVER_MAC", None) or "").strip()
+        if configured:
+            cleaned = re.sub(r"[^a-fA-F0-9]", "", configured).lower()
+            if len(cleaned) == 12:
+                return ":".join(cleaned[i:i+2] for i in range(0, 12, 2))
+            return configured.replace("-", ":").lower()
     except Exception:
         pass
 

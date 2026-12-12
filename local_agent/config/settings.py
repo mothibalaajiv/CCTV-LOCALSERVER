@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     TIMEOUT_SECONDS: int = 10
     LOG_LEVEL: str = "INFO"
     LOCAL_SUBNET: Optional[str] = None
-    LOCAL_SERVER_MAC: Optional[str] = "bc:0f:f3:d9:6b:6b"
+    LOCAL_SERVER_MAC: Optional[str] = None
     CLOUD_SSH_HOST: Optional[str] = None
     CLOUD_SSH_USER: Optional[str] = None
     CLOUD_SSH_PASSWORD: Optional[str] = None

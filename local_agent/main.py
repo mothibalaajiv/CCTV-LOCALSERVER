@@ -64,6 +64,11 @@ class LocalServerAgent:
         self.running = False
         self.current_cameras = []
         self._stopped = False
+        self._auth_lock = threading.Lock()
+        self._authorized = False
+        self._auth_info = {}
+        self._last_auth_check = 0.0
+        self.status_callback = None
         self._kill_zombie_ffmpeg()
         self._register_exit_handlers()
 
@@ -169,9 +174,71 @@ class LocalServerAgent:
         finally:
             self.stop()
             
+    def _notify_status(self, authorized: bool, text: str):
+        if callable(self.status_callback):
+            try:
+                self.status_callback(authorized, text)
+            except Exception:
+                pass
+
+    def _halt_all_operations(self, reason: str):
+        try:
+            self.stream_pusher.stop_all()
+        except Exception as e:
+            logger.error(f"Error halting stream pushers: {e}")
+        try:
+            self.local_recorder.stop_all()
+        except Exception as e:
+            logger.error(f"Error halting local recorders: {e}")
+        self.current_cameras = []
+        try:
+            if self.mongo_service and getattr(self.mongo_service, "_last_authorized_site_id", None):
+                self.mongo_service.set_all_streams_offline()
+                self.mongo_service._last_authorized_site_id = None
+        except Exception as e:
+            logger.error(f"Error setting offline status while halting: {e}")
+        self._notify_status(False, f"Blocked — {reason}")
+
+    def _refresh_authorization(self, force: bool = False) -> bool:
+        with self._auth_lock:
+            now = time.time()
+            if not force and self._last_auth_check > 0 and (now - self._last_auth_check) < 15.0:
+                return self._authorized
+
+            self._last_auth_check = now
+            auth = self.mongo_service.get_server_auth_status(self.local_server_info.mac_address)
+            was_authorized = self._authorized
+            self._auth_info = auth
+
+            if auth.get("authorized"):
+                self._authorized = True
+                self._logged_block_once = False
+                if not was_authorized:
+                    logger.info(
+                        f"Edge Hub authorized: Server #{auth.get('server_id')} -> Site #{auth.get('site_id')} ({auth.get('site_name')})"
+                    )
+                    self.mongo_service._preload_cache()
+                self._notify_status(
+                    True,
+                    f"Running (Site #{auth.get('site_id')} - {auth.get('site_name') or 'Active'})",
+                )
+                return True
+
+            self._authorized = False
+            reason = auth.get("reason", "Unauthorized Edge Hub")
+            if was_authorized or force or not getattr(self, "_logged_block_once", False):
+                logger.warning(f"Edge Hub blocked ({self.local_server_info.mac_address}): {reason}")
+                self._logged_block_once = True
+            self._halt_all_operations(reason)
+            return False
+
     def _discovery_loop(self):
         while self.running:
             try:
+                if not self._refresh_authorization():
+                    time.sleep(15)
+                    continue
+
                 # 1. Discover IPs
                 active_ips = self.network_scanner.scan()
                 
@@ -297,6 +364,9 @@ class LocalServerAgent:
                         # Check MongoDB for location and start local recording
                         db_info = self.mongo_service.get_camera_db_info(cam.mac_address, cam.ip_address)
                         if db_info:
+                            site_id = self._auth_info.get("site_id")
+                            if site_id:
+                                self.mongo_service.bind_camera_to_site(db_info["camera_code"], site_id)
                             logger.info(f"Camera {cam.mac_address} found in DB (Code: {db_info['camera_code']}, Location: {db_info['location_name']}). Starting local recording.")
                             self.local_recorder.start_recording(cam, db_info)
                         else:
@@ -316,6 +386,10 @@ class LocalServerAgent:
     def _heartbeat_loop(self):
         while self.running:
             try:
+                if not self._refresh_authorization():
+                    time.sleep(settings.HEARTBEAT_INTERVAL)
+                    continue
+
                 active_streams = self.heartbeat_service.send_heartbeat(len(self.current_cameras))
                 active_clean = [m.replace(":", "").lower().strip() for m in (active_streams or [])]
 
@@ -337,12 +411,14 @@ class LocalServerAgent:
                             self.stream_pusher.stop_pushing([cam])
                             self.mongo_service.update_camera_stream_status(cam.mac_address, "offline", cam.ip_address)
 
-                # Also ensure local_servers collection has active timestamp for Server 200001
-                if self.mongo_service and self.mongo_service.db is not None:
+                # Touch local_servers heartbeat timestamp only while server remains active (never force is_active=True)
+                if self.mongo_service and self.mongo_service.db is not None and self._auth_info.get("server_id"):
                     try:
-                        self.mongo_service.db.get_collection("local_servers").update_many(
-                            {"mac_address": self.local_server_info.mac_address},
-                            {"$set": {"is_active": True, "updated_at": datetime.datetime.utcnow()}}
+                        sid = str(self._auth_info["server_id"])
+                        sid_candidates = [sid, int(sid)] if sid.isdigit() else [sid]
+                        self.mongo_service.db.get_collection("local_servers").update_one(
+                            {"server_id": {"$in": sid_candidates}, "is_active": True},
+                            {"$set": {"updated_at": datetime.datetime.utcnow()}}
                         )
                     except Exception:
                         pass
@@ -353,6 +429,10 @@ class LocalServerAgent:
     def _health_loop(self):
         while self.running:
             try:
+                if not self._refresh_authorization():
+                    time.sleep(settings.HEALTH_CHECK_INTERVAL)
+                    continue
+
                 # Check Cloud Health
                 health_status = self.health_checker.check_health()
                 

@@ -84,12 +84,27 @@ class AgentGUI:
         root_logger.addHandler(text_handler)
         root_logger.setLevel(logging.INFO)
 
+    def _on_agent_status(self, authorized: bool, text: str):
+        def _apply():
+            try:
+                self.status_value.config(
+                    text=text,
+                    fg="green" if authorized else "#D97706"
+                )
+            except Exception:
+                pass
+        try:
+            self.root.after(0, _apply)
+        except Exception:
+            pass
+
     def start_agent(self):
         try:
             self.agent = LocalServerAgent()
+            self.agent.status_callback = self._on_agent_status
+            self.status_value.config(text="Verifying Edge Hub authorization...", fg="#D97706")
             self.agent_thread = threading.Thread(target=self.agent.start, daemon=True)
             self.agent_thread.start()
-            self.status_value.config(text="Running (Scanning & Recording)", fg="green")
         except Exception as e:
             self.status_value.config(text="Failed to Start", fg="red")
             logging.error(f"Failed to start agent: {e}")

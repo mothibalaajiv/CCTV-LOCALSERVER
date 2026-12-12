@@ -11,7 +11,7 @@ class LocalServerMetadataService:
     @staticmethod
     def get_server_info() -> LocalServerInfo:
         """Collects local server metadata."""
-        mac = getattr(settings, "LOCAL_SERVER_MAC", None) or get_mac_address()
+        mac = get_mac_address()
         return LocalServerInfo(
             mac_address=mac,
             hostname=socket.gethostname(),
