@@ -57,19 +57,22 @@ class CameraMetadataAggregator:
             test_url = f"rtsp://{username}:{password}@{ip}:554{path}" if username and password else f"rtsp://{ip}:554{path}"
             cmd = [
                 ffmpeg_exe,
+                "-hide_banner", "-loglevel", "error",
                 "-rtsp_transport", "tcp",
+                "-timeout", "6000000",
                 "-i", test_url,
                 "-t", "0.5",
                 "-f", "null",
                 "-"
             ]
             try:
-                res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=4, creationflags=flags)
+                res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=8, creationflags=flags)
                 err = res.stderr.decode(errors="ignore")
-                if "404" not in err and "Not Found" not in err and "401" not in err and "403" not in err and "method DESCRIBE failed" not in err:
+                bad_markers = ("404", "Not Found", "401", "403", "method DESCRIBE failed", "Invalid data", "Connection refused")
+                if res.returncode == 0 and not any(m in err for m in bad_markers):
                     logger.info(f"Discovered valid RTSP stream URL for {ip}: {test_url}")
                     return test_url
-            except Exception as e:
+            except Exception:
                 continue
         return None
 
@@ -104,7 +107,7 @@ class CameraMetadataAggregator:
             logger.info(f"ONVIF URI retrieval failed for {ip}, searching candidate RTSP paths...")
             rtsp_url = self._find_working_rtsp_url(ip, username, password)
             if not rtsp_url:
-                rtsp_url = f"rtsp://{username}:{password}@{ip}:554/cam/realmonitor?channel=1&subtype=0"
+                logger.warning(f"No verified RTSP stream URL found for {ip}; will retry on next scan.")
         
         vendor = onvif_info.get("vendor") if onvif_info else None
         model = onvif_info.get("model") if onvif_info else None

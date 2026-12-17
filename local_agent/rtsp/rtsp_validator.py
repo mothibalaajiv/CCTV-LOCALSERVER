@@ -19,19 +19,25 @@ class RTSPValidator:
             if not host:
                 return False
 
+            port_part = f":{parsed.port}" if parsed.port else ""
+            query_part = f"?{parsed.query}" if parsed.query else ""
+            safe_url = f"rtsp://{host}{port_part}{parsed.path or '/'}{query_part}"
+
             with socket.create_connection((host, port), timeout=timeout) as s:
-                # Send an RTSP OPTIONS request to ensure it's actually an RTSP server
-                # and not just a random service (like a router ALG or Windows Media Service) on port 554
-                request = f"OPTIONS {rtsp_url} RTSP/1.0\r\nCSeq: 1\r\nUser-Agent: CCTV-Agent\r\n\r\n"
-                s.sendall(request.encode('utf-8'))
-                
-                # We only read the first chunk to check the protocol signature
+                # Send OPTIONS first, then DESCRIBE without creds (401/200 proves path exists, 404 proves wrong path)
+                options_req = f"OPTIONS {safe_url} RTSP/1.0\r\nCSeq: 1\r\nUser-Agent: CCTV-Agent\r\n\r\n"
+                s.sendall(options_req.encode('utf-8'))
                 response = s.recv(1024).decode('utf-8', errors='ignore')
-                
-                # A valid RTSP server will respond with RTSP/1.0
-                if response.startswith("RTSP/1."):
-                    return True
-                return False
+                if not response.startswith("RTSP/1."):
+                    return False
+
+                describe_req = f"DESCRIBE {safe_url} RTSP/1.0\r\nCSeq: 2\r\nAccept: application/sdp\r\nUser-Agent: CCTV-Agent\r\n\r\n"
+                s.sendall(describe_req.encode('utf-8'))
+                desc_resp = s.recv(1024).decode('utf-8', errors='ignore')
+                first_line = desc_resp.splitlines()[0] if desc_resp else ""
+                if "404" in first_line or "Not Found" in first_line:
+                    return False
+                return True
         except Exception as e:
             logger.debug(f"RTSP validation failed for {rtsp_url}: {e}")
             return False

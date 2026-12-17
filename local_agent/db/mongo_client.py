@@ -1,7 +1,9 @@
 import re
+import time
 import datetime
 from typing import Optional, List, Dict, Any
 import certifi
+import requests
 from pymongo import MongoClient
 from local_agent.config.settings import settings
 from local_agent.logging.logger import setup_logger
@@ -45,24 +47,123 @@ class MongoService:
         self.pending_collection = None
         self._cache: Dict[str, Dict[str, Any]] = {}  # clean_mac -> dict
         self._registered_cameras: List[Dict[str, Any]] = []
+        self._last_connect_attempt: float = 0.0
 
         if settings.MONGO_URI:
+            self._connect()
+        else:
+            logger.warning("MONGO_URI not set. Local recording based on MongoDB locations will be disabled.")
+
+    @staticmethod
+    def _resolve_srv_via_doh(srv_uri: str) -> Optional[str]:
+        """Resolves a mongodb+srv:// URI to a direct mongodb:// URI using DNS-over-HTTPS
+        when local/hotspot networks block UDP port 53 DNS."""
+        m = re.match(r"^mongodb\+srv://([^:]+):([^@]+)@([^/?]+)(.*)$", srv_uri.strip())
+        if not m:
+            return None
+        user, pwd, host, rest = m.groups()
+        doh_endpoints = [
+            f"https://dns.google/resolve?name=_mongodb._tcp.{host}&type=SRV",
+            f"https://cloudflare-dns.com/dns-query?name=_mongodb._tcp.{host}&type=SRV",
+        ]
+        srv_answers = None
+        for url in doh_endpoints:
             try:
-                self.client = MongoClient(
-                    settings.MONGO_URI,
+                r = requests.get(url, headers={"Accept": "application/dns-json"}, timeout=6)
+                if r.status_code == 200:
+                    ans = r.json().get("Answer") or []
+                    if ans:
+                        srv_answers = ans
+                        break
+            except Exception:
+                continue
+
+        if not srv_answers:
+            return None
+
+        hosts_list = []
+        for a in srv_answers:
+            parts = str(a.get("data", "")).split()
+            if len(parts) >= 4:
+                hosts_list.append(f"{parts[3].rstrip('.')}:{parts[2]}")
+        if not hosts_list:
+            return None
+
+        txt_opts = ""
+        for txt_url in [
+            f"https://dns.google/resolve?name={host}&type=TXT",
+            f"https://cloudflare-dns.com/dns-query?name={host}&type=TXT",
+        ]:
+            try:
+                r = requests.get(txt_url, headers={"Accept": "application/dns-json"}, timeout=5)
+                if r.status_code == 200:
+                    ans = r.json().get("Answer") or []
+                    if ans:
+                        txt_opts = "&".join(str(a.get("data", "")).strip('"') for a in ans)
+                        break
+            except Exception:
+                continue
+
+        sep = "&" if "?" in rest else "?"
+        direct = f"mongodb://{user}:{pwd}@{','.join(hosts_list)}{rest}"
+        if txt_opts:
+            direct += f"{sep}{txt_opts}"
+            sep = "&"
+        if "tls=" not in direct.lower() and "ssl=" not in direct.lower():
+            direct += f"{sep}tls=true"
+        return direct
+
+    def _connect(self) -> bool:
+        """Connects (or reconnects) to MongoDB, with DNS-over-HTTPS SRV fallback."""
+        if not settings.MONGO_URI:
+            return False
+        self._last_connect_attempt = time.time()
+
+        # Configure public DNS fallback alongside OS resolvers for dnspython
+        try:
+            import dns.resolver
+            res = dns.resolver.Resolver(configure=True)
+            for ns in ["8.8.8.8", "1.1.1.1"]:
+                if ns not in res.nameservers:
+                    res.nameservers.append(ns)
+            res.lifetime = 8
+            res.timeout = 4
+            dns.resolver.default_resolver = res
+        except Exception:
+            pass
+
+        uris_to_try = [("primary URI", settings.MONGO_URI)]
+        last_err = None
+        for label, uri in uris_to_try:
+            try:
+                client = MongoClient(
+                    uri,
                     tlsCAFile=certifi.where(),
                     serverSelectionTimeoutMS=10000,
-                    connectTimeoutMS=10000
+                    connectTimeoutMS=10000,
                 )
+                client.admin.command("ping")
+                self.client = client
                 self.db = self.client.get_database("vms_db")
                 self.collection = self.db.get_collection("cameras")
                 self.pending_collection = self.db.get_collection("pending_discoveries")
-                logger.info("Successfully connected to MongoDB.")
+                logger.info(f"Successfully connected to MongoDB ({label}).")
                 self._preload_cache()
+                return True
             except Exception as e:
-                logger.error(f"Failed to connect to MongoDB: {e}")
-        else:
-            logger.warning("MONGO_URI not set. Local recording based on MongoDB locations will be disabled.")
+                last_err = e
+                if label == "primary URI" and settings.MONGO_URI.startswith("mongodb+srv://"):
+                    direct_uri = self._resolve_srv_via_doh(settings.MONGO_URI)
+                    if direct_uri:
+                        logger.info("UDP DNS/primary connection failed; retrying MongoDB via DNS-over-HTTPS...")
+                        uris_to_try.append(("DoH fallback", direct_uri))
+
+        logger.error(f"Failed to connect to MongoDB: {last_err}")
+        self.client = None
+        self.db = None
+        self.collection = None
+        self.pending_collection = None
+        return False
 
     def _preload_cache(self):
         """Pre-loads camera registration data into memory for offline resiliency."""
@@ -409,7 +510,10 @@ class MongoService:
             "site_name": None,
         }
         if self.db is None:
-            return result
+            if (time.time() - getattr(self, "_last_connect_attempt", 0.0)) >= 10.0:
+                self._connect()
+            if self.db is None:
+                return result
 
         norm_mac = normalize_mac(server_mac or "")
         if not norm_mac:
